@@ -1,10 +1,17 @@
 # Is College Worth It?
 
-**Cost, completion and earnings across 6,484 U.S. colleges and 75,572 degree programs**, using the U.S. Department of Education's [College Scorecard](https://collegescorecard.ed.gov/data/) (2022-23).
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white) ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![R](https://img.shields.io/badge/R-276DC3?logo=r&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
 
-A five person data analysis project. We cleaned two messy government files (3,379 columns, about half of them empty) into analysis ready datasets, each answered one question about the value of college in R, and I extended it with a Python **value-added model** that ranks which colleges beat their predicted earnings, plus an interactive **Streamlit dashboard**.
+**Which U.S. colleges actually pay off, once you account for who they admit?** A machine learning value-added model, an interactive dashboard and five statistical analyses of the Department of Education's [College Scorecard](https://collegescorecard.ed.gov/data/) (2022-23): 6,484 colleges and 75,572 degree programs.
 
-**Tools:** R (tidyverse, ggplot2, R Markdown), Python (pandas, scikit-learn, matplotlib, Streamlit, Altair), regression, gradient boosting, cross-validation, Welch t-tests, bootstrap resampling
+### Highlights
+
+* **Value-added model (Python):** gradient boosting predicts a college's graduate earnings from its student intake with a **cross-validated R² of 0.75** (vs 0.66 for a linear baseline), then ranks the schools that beat their prediction. Babson, Bentley, Santa Clara and Holy Cross outperform by $27,000 to $45,000 a year.
+* **Interactive dashboard (Streamlit):** search any college's actual vs predicted earnings, or pick a major to compare earnings and debt by school type.
+* **Statistical analysis (R):** regression, bootstrap confidence intervals and subgroup models showed a gender composition earnings gap that pooled data hid: **$3,817 per 10 points more women at public colleges**, even after controlling for majors.
+* **Real data wrangling:** two government files with 3,379 columns (about half empty), mixed missing value codes and text ranges, cleaned and joined into analysis ready datasets.
+
+The original analysis was a five person team project; the value-added model and dashboard are my extensions. [My contribution](#my-contribution-ayaan-zaheer) breaks down exactly what I built.
 
 ## Key findings
 
@@ -51,7 +58,7 @@ Raw earnings rankings mostly reward schools for who they admit. I built a model 
 
 ### 3. Gender and earnings (R)
 
-[`04_gender_and_earnings.Rmd`](analysis/04_gender_and_earnings.Rmd), [report](reports/04_gender_and_earnings.html)
+[`04_gender_and_earnings.Rmd`](analysis/04_gender_and_earnings.Rmd), [report](https://htmlpreview.github.io/?https://github.com/ayaanzaheer/is-college-worth-it/blob/main/reports/04_gender_and_earnings.html)
 
 * **Reframed the question when the data failed.** The plan was a within program pay gap (men vs women in the same major), but the Scorecard's gender earnings columns are 0% filled in this release. I switched to each school's share of women and tested whether that predicts graduate earnings.
 * **Separated gender from major mix** with multiple regression on 1,521 bachelor's schools, adding the share of degrees in computer science, engineering, health, business and liberal arts plus school type. R² rose from 0.008 to 0.223, and the women effect fell from −$1,149 to +$95 (CI includes 0).
@@ -79,7 +86,7 @@ Raw earnings rankings mostly reward schools for who they admit. I built a model 
 | 5 | [Value-added model](notebooks/05_value_added_model.ipynb) | Ayaan Zaheer | Gradient boosting vs ridge, 5-fold CV, out-of-fold residuals, permutation importance |
 | | [Dashboard](app/streamlit_app.py) | Ayaan Zaheer | Streamlit, Altair |
 
-Analyses 0 to 4 were the original class project; 5 and the dashboard are extensions I built afterward. Knitted reports with every table and chart are in [`reports/`](reports/), and the class presentation is in [`docs/presentation.pdf`](docs/presentation.pdf).
+Analyses 0 to 4 were the original class project; 5 and the dashboard are extensions I built afterward. Knitted reports with every table and chart are in [`reports/`](reports/) and can be viewed in the browser: [cleaning](https://htmlpreview.github.io/?https://github.com/ayaanzaheer/is-college-worth-it/blob/main/reports/00_data_cleaning.html), [ROI](https://htmlpreview.github.io/?https://github.com/ayaanzaheer/is-college-worth-it/blob/main/reports/01_roi_public_vs_private.html), [Pell and debt](https://htmlpreview.github.io/?https://github.com/ayaanzaheer/is-college-worth-it/blob/main/reports/02_pell_gap_and_debt.html), [completion](https://htmlpreview.github.io/?https://github.com/ayaanzaheer/is-college-worth-it/blob/main/reports/03_completion_rates.html), [gender](https://htmlpreview.github.io/?https://github.com/ayaanzaheer/is-college-worth-it/blob/main/reports/04_gender_and_earnings.html), and the class presentation is in [`docs/presentation.pdf`](docs/presentation.pdf).
 
 <p>
 <img src="figures/pell_earnings_gap.png" width="49%">
@@ -110,9 +117,11 @@ install.packages(c("tidyverse", "rmarkdown"))
 **Python model and dashboard:**
 
 ```bash
-pip install -r requirements.txt
-jupyter notebook notebooks/05_value_added_model.ipynb   # optional: rebuilds data/output/value_added_rankings.csv
+pip install -r requirements.txt               # dashboard only
 streamlit run app/streamlit_app.py
+
+pip install -r notebooks/requirements.txt     # to rerun the model
+jupyter notebook notebooks/05_value_added_model.ipynb   # rebuilds data/output/value_added_rankings.csv
 ```
 
 ## Limitations
