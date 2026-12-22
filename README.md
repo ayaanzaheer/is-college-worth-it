@@ -1,13 +1,13 @@
 # Is College Worth It?
 
-![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white) ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![R](https://img.shields.io/badge/R-276DC3?logo=r&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
+[![Live demo](https://img.shields.io/badge/Live_demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://is-college-worth-it.streamlit.app/) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white) ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![R](https://img.shields.io/badge/R-276DC3?logo=r&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
 
 **Which U.S. colleges actually pay off, once you account for who they admit?** A machine learning value-added model, an interactive dashboard and five statistical analyses of the Department of Education's [College Scorecard](https://collegescorecard.ed.gov/data/) (2022-23): 6,484 colleges and 75,572 degree programs.
 
 ### Highlights
 
 * **Value-added model (Python):** gradient boosting predicts a college's graduate earnings from its student intake with a **cross-validated R² of 0.75** (vs 0.66 for a linear baseline), then ranks the schools that beat their prediction. Babson, Bentley, Santa Clara and Holy Cross outperform by $27,000 to $45,000 a year.
-* **Interactive dashboard (Streamlit):** search any college's actual vs predicted earnings, or pick a major to compare earnings and debt by school type.
+* **Interactive dashboard (Streamlit), [live here](https://is-college-worth-it.streamlit.app/):** search any college's actual vs predicted earnings, or pick a major to compare earnings and debt by school type.
 * **Statistical analysis (R):** regression, bootstrap confidence intervals and subgroup models showed a gender composition earnings gap that pooled data hid: **$3,817 per 10 points more women at public colleges**, even after controlling for majors.
 * **Real data wrangling:** two government files with 3,379 columns (about half empty), mixed missing value codes and text ranges, cleaned and joined into analysis ready datasets.
 
@@ -51,6 +51,8 @@ Raw earnings rankings mostly reward schools for who they admit. I built a model 
 </p>
 
 ### 2. Interactive dashboard (Streamlit)
+
+**Live:** [is-college-worth-it.streamlit.app](https://is-college-worth-it.streamlit.app/)
 
 [`app/streamlit_app.py`](app/streamlit_app.py) lets you filter and search the value-added rankings by state, school type and size, look up any college's actual vs predicted earnings, and pick a bachelor's major to compare earnings, debt and debt to salary by school type along with the highest paying programs.
 
