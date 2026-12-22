@@ -1,2 +1,5 @@
 # knitted R Markdown output: keep it out of the language stats
 reports/*.html linguist-generated=true
+
+# count the R Markdown analyses (GitHub skips them by default)
+*.Rmd linguist-detectable=true
