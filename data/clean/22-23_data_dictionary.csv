@@ -1,0 +1,106 @@
+file,variable,description,pct_filled
+22-23_institution.csv,UNITID,Unique school ID,100
+22-23_institution.csv,INSTNM,School name,100
+22-23_institution.csv,CITY,City,100
+22-23_institution.csv,STABBR,State,100
+22-23_institution.csv,CONTROL,"Public, private nonprofit, or for-profit",100
+22-23_institution.csv,REGION,Region of the U.S.,100
+22-23_institution.csv,PREDDEG,Main degree awarded,100
+22-23_institution.csv,HIGHDEG,Highest degree awarded,100
+22-23_institution.csv,MAIN,1 = main campus,100
+22-23_institution.csv,NUMBRANCH,Number of branch campuses,100
+22-23_institution.csv,DISTANCEONLY,1 = online-only school,92.4
+22-23_institution.csv,LOCALE,Locale (city/suburb/town/rural and size),86.8
+22-23_institution.csv,LOCALE_TYPE,"Broad locale type: city, suburb, town, or rural",86.8
+22-23_institution.csv,ADM_RATE,Admission rate,30.2
+22-23_institution.csv,SAT_AVG,Average SAT score of admitted students,16.8
+22-23_institution.csv,UGDS,Undergraduate enrollment,88.2
+22-23_institution.csv,PPTUG_EF,Share of undergrads who are part-time,87.7
+22-23_institution.csv,UGDS_WOMEN,Share of undergrads who are women,88.2
+22-23_institution.csv,UGDS_WHITE,Share of undergrads who are White,88.2
+22-23_institution.csv,UGDS_BLACK,Share of undergrads who are Black,88.2
+22-23_institution.csv,UGDS_HISP,Share of undergrads who are Hispanic,88.2
+22-23_institution.csv,UGDS_ASIAN,Share of undergrads who are Asian,88.2
+22-23_institution.csv,PCTPELL,Share of undergrads with a Pell grant (low income),87.5
+22-23_institution.csv,PCTFLOAN,Share of undergrads with a federal loan,87.5
+22-23_institution.csv,COSTT4_A,Average yearly cost of attendance (sticker price),51.1
+22-23_institution.csv,TUITIONFEE_IN,In-state tuition and fees,58.2
+22-23_institution.csv,TUITIONFEE_OUT,Out-of-state tuition and fees,58.2
+22-23_institution.csv,NPT4,Average net price (cost after grants),81.2
+22-23_institution.csv,NPT41,"Net price, family income $0-30,000",80
+22-23_institution.csv,NPT42,"Net price, family income $30,001-48,000",69.4
+22-23_institution.csv,NPT43,"Net price, family income $48,001-75,000",65.7
+22-23_institution.csv,NPT44,"Net price, family income $75,001-110,000",57.6
+22-23_institution.csv,NPT45,"Net price, family income $110,001+",49.4
+22-23_institution.csv,AVGFACSAL,Average monthly faculty salary,60
+22-23_institution.csv,PFTFAC,Share of faculty who are full-time,54.5
+22-23_institution.csv,INEXPFTE,Instructional spending per student,91.9
+22-23_institution.csv,STUFACR,Student to faculty ratio,87.9
+22-23_institution.csv,C150_4,"Completion rate within 150% of normal time, first-time full-time students (4-year schools)",35.2
+22-23_institution.csv,C150_L4,Completion rate within 150% of normal time (less-than-4-year schools),47.5
+22-23_institution.csv,C150_4_PELL,Completion rate within 150% of normal time for Pell students (4-year schools),33.7
+22-23_institution.csv,C100_4,"Completion rate within normal time, 4 years (4-year schools)",31.1
+22-23_institution.csv,OMAWDP8_ALL,Share of all students (including part-time and transfer) earning an award within 8 years,56.3
+22-23_institution.csv,TRANS_4,"Transfer rate, first-time full-time students (4-year schools)",35.2
+22-23_institution.csv,RET_FT4,"First-year retention rate, full-time students (4-year schools)",32.3
+22-23_institution.csv,RET_FTL4,"First-year retention rate, full-time students (less-than-4-year schools)",45.9
+22-23_institution.csv,MD_EARN_WNE_1YR,Median earnings 1 year after completion,84.1
+22-23_institution.csv,MD_EARN_WNE_P6,Median earnings 6 years after entry,87
+22-23_institution.csv,MD_EARN_WNE_P10,Median earnings 10 years after entry,85
+22-23_institution.csv,GT_THRESHOLD_P6,"Share earning more than a high school graduate, 6 years after entry",82.6
+22-23_institution.csv,GT_THRESHOLD_P10,"Share earning more than a high school graduate, 10 years after entry",82.8
+22-23_institution.csv,GRAD_DEBT_MDN,Median debt of graduates,76.7
+22-23_institution.csv,DEBT_MDN,Median debt of all borrowers (including non-completers),83.3
+22-23_institution.csv,PELL_DEBT_MDN,Median debt of Pell students,70.8
+22-23_institution.csv,NOPELL_DEBT_MDN,Median debt of non-Pell students,70.8
+22-23_institution.csv,FIRSTGEN_DEBT_MDN,Median debt of first-generation students,68.6
+22-23_institution.csv,LO_INC_DEBT_MDN,"Median debt, family income $0-30,000",76.4
+22-23_institution.csv,HI_INC_DEBT_MDN,"Median debt, family income $75,001+",66.9
+22-23_institution.csv,CDR3,3-year loan default rate,89.6
+22-23_institution.csv,PCIP11,Share of degrees in computer science,88.1
+22-23_institution.csv,PCIP14,Share of degrees in engineering,88.1
+22-23_institution.csv,PCIP24,Share of degrees in liberal arts,88.1
+22-23_institution.csv,PCIP51,Share of degrees in health,88.1
+22-23_institution.csv,PCIP52,Share of degrees in business,88.1
+22-23_field_of_study.csv,UNITID,Unique school ID (matches the institution file),99.5
+22-23_field_of_study.csv,OPEID6,6-digit OPE ID (school system ID),100
+22-23_field_of_study.csv,INSTNM,School name,100
+22-23_field_of_study.csv,CONTROL,"Public, private nonprofit, for-profit, or foreign",100
+22-23_field_of_study.csv,MAIN,1 = main campus,100
+22-23_field_of_study.csv,CIPCODE,Major code (first two digits = broad field),100
+22-23_field_of_study.csv,CIPDESC,Major name,100
+22-23_field_of_study.csv,CREDLEV,Credential level code (1-8),100
+22-23_field_of_study.csv,CREDDESC,Credential level name,100
+22-23_field_of_study.csv,DISTANCE,Distance-education indicator for the program,100
+22-23_field_of_study.csv,EARN_COUNT_WNE_1YR,"Number of graduates working and not enrolled, 1 year after completion",69.9
+22-23_field_of_study.csv,EARN_MDN_1YR,Median earnings 1 year after completion,69.9
+22-23_field_of_study.csv,EARN_MDN_4YR,Median earnings 4 years after completion,73.6
+22-23_field_of_study.csv,EARN_MDN_5YR,Median earnings 5 years after completion,73.5
+22-23_field_of_study.csv,EARN_MDN_7YR,Median earnings 7 years after completion,65.5
+22-23_field_of_study.csv,EARN_PELL_WNE_MDN_1YR,"Median earnings 1 year out, Pell recipients",26.6
+22-23_field_of_study.csv,EARN_NOPELL_WNE_MDN_1YR,"Median earnings 1 year out, non-Pell recipients",26.6
+22-23_field_of_study.csv,EARN_MALE_WNE_MDN_1YR,"Median earnings 1 year out, men",22.6
+22-23_field_of_study.csv,EARN_NOMALE_WNE_MDN_1YR,"Median earnings 1 year out, not men",23
+22-23_field_of_study.csv,EARN_GT_THRESHOLD_1YR,"COUNT of graduates earning more than a high school graduate, 1 year out",40.5
+22-23_field_of_study.csv,EARN_IN_STATE_1YR,"COUNT of graduates working in the same state, 1 year out",54.9
+22-23_field_of_study.csv,EARN_COUNT_WNE_4YR,"Number of graduates working and not enrolled, 4 years after completion",73.6
+22-23_field_of_study.csv,EARN_GT_THRESHOLD_4YR,"COUNT of graduates earning more than a high school graduate, 4 years out",17
+22-23_field_of_study.csv,EARN_COUNT_WNE_5YR,"Number of graduates working and not enrolled, 5 years after completion",73.5
+22-23_field_of_study.csv,EARN_GT_THRESHOLD_5YR,"COUNT of graduates earning more than a high school graduate, 5 years out",46.9
+22-23_field_of_study.csv,EARN_GT_THRESHOLD_1YR_SHARE,"Share of graduates earning more than a high school graduate, 1 year out",39.8
+22-23_field_of_study.csv,EARN_IN_STATE_1YR_SHARE,"Share of graduates working in the same state, 1 year out",54.1
+22-23_field_of_study.csv,EARN_GT_THRESHOLD_5YR_SHARE,"Share of graduates earning more than a high school graduate, 5 years out",46.2
+22-23_field_of_study.csv,DEBT_ALL_STGP_EVAL_MDN,Median student loan debt of graduates (Stafford and Grad PLUS),58.7
+22-23_field_of_study.csv,DEBT_ALL_STGP_EVAL_MDN10YRPAY,Estimated monthly payment on that debt (10-year plan),58.7
+22-23_field_of_study.csv,DEBT_ALL_PP_EVAL_MDN,Median Parent PLUS debt (borrowed by parents),9.6
+22-23_field_of_study.csv,DEBT_PELL_STGP_EVAL_MDN,"Median student loan debt, Pell recipients",22.3
+22-23_field_of_study.csv,DEBT_NOPELL_STGP_EVAL_MDN,"Median student loan debt, non-Pell recipients",22.3
+22-23_field_of_study.csv,BBRR2_FED_COMP_DFLT,Share of graduates in default 2 years into repayment (midpoint of reported range),25.8
+22-23_field_of_study.csv,BBRR2_FED_COMP_MAKEPROG,"Share of graduates making progress on their loans, 2 years in (midpoint of reported range)",35.9
+22-23_field_of_study.csv,BBRR2_FED_COMP_PAIDINFULL,"Share of graduates who paid their loans in full, 2 years in (midpoint of reported range)",26.5
+22-23_field_of_study.csv,BBRR2_FED_COMP_DFLT_RANGE,Original reported range for default share,25.8
+22-23_field_of_study.csv,BBRR2_FED_COMP_MAKEPROG_RANGE,Original reported range for making-progress share,35.9
+22-23_field_of_study.csv,BBRR2_FED_COMP_PAIDINFULL_RANGE,Original reported range for paid-in-full share,26.5
+22-23_field_of_study.csv,EARN_MDN_4YR_NAT,"National median earnings 4 years out, same major and credential",94.3
+22-23_field_of_study.csv,EARN_P25_4YR_NAT,"National 25th percentile earnings 4 years out, same major and credential",94.2
+22-23_field_of_study.csv,EARN_P75_4YR_NAT,"National 75th percentile earnings 4 years out, same major and credential",94.2

@@ -1,0 +1,363 @@
+---
+title: "Step 0: Cleaning the College Scorecard Data"
+author: "Adrien Chu"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+---
+
+```{r setup, include = FALSE}
+raw_found <- file.exists("../data/raw/MERGED2022_23_PP.csv") &
+  file.exists("../data/raw/Most-Recent-Cohorts-Institution.csv") &
+  file.exists("../data/raw/Most-Recent-Cohorts-Field-of-Study.csv")
+# without the raw files, show the code but do not run it
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, eval = raw_found)
+```
+
+```{r libraries}
+library(tidyverse)   # readr, dplyr, ggplot2, stringr, tibble
+```
+
+We use College Scorecard data from 2022-23. Some of our questions are about 
+schools (cost, net price, completion) and some are about programs (majors, 
+earnings, debt), so we make two clean files:
+
+- `22-23_institution.csv`: one row per school, from `MERGED2022_23_PP.csv`
+- `22-23_field_of_study.csv`: one row per program, from 
+`Most-Recent-Cohorts-Field-of-Study.csv` (the field of study file with program 
+level earnings, debt and repayment variables; its gender earnings columns 
+turned out to be empty for this release)
+
+We also use `Most-Recent-Cohorts-Institution.csv` to get `LOCALE`. All three raw 
+files go in `data/raw/` (see the README for download links). If they are not 
+there, this file still knits and shows the code without running it.
+
+## 1. School data
+
+The Scorecard marks missing values a few different ways, so we tell `read.csv()` 
+to treat all of them as `NA`.
+
+```{r}
+na_codes <- c("", "NA", "NULL", "PrivacySuppressed", "PS")
+raw <- read.csv(file = "../data/raw/MERGED2022_23_PP.csv", header = TRUE, na.strings = na_codes)
+dim(raw)
+sum(vapply(raw, function(x) all(is.na(x)), logical(1)))   # completely empty columns
+```
+
+The raw file has 3,379 columns, and 1,650 of them are completely empty for 
+this year. We keep the ones we need for our questions, grouped by topic. We 
+keep all 6,484 schools.
+
+```{r}
+id_vars <- c("UNITID", "INSTNM", "CITY", "STABBR", "CONTROL", "REGION",
+             "PREDDEG", "HIGHDEG", "MAIN", "NUMBRANCH", "DISTANCEONLY")
+admission_vars <- c("ADM_RATE", "SAT_AVG")
+student_vars <- c("UGDS", "PPTUG_EF", "UGDS_WOMEN", "UGDS_WHITE", "UGDS_BLACK",
+                  "UGDS_HISP", "UGDS_ASIAN", "PCTPELL", "PCTFLOAN")
+cost_vars <- c("COSTT4_A", "TUITIONFEE_IN", "TUITIONFEE_OUT",
+               "NPT4_PUB", "NPT4_PRIV", "NPT41_PUB", "NPT41_PRIV",
+               "NPT42_PUB", "NPT42_PRIV", "NPT43_PUB", "NPT43_PRIV",
+               "NPT44_PUB", "NPT44_PRIV", "NPT45_PUB", "NPT45_PRIV")
+resource_vars <- c("AVGFACSAL", "PFTFAC", "INEXPFTE", "STUFACR")
+completion_vars <- c("C150_4", "C150_L4", "C150_4_PELL", "C100_4",
+                     "OMAWDP8_ALL", "TRANS_4", "RET_FT4", "RET_FTL4")
+earnings_vars <- c("MD_EARN_WNE_1YR", "MD_EARN_WNE_P6", "MD_EARN_WNE_P10",
+                   "GT_THRESHOLD_P6", "GT_THRESHOLD_P10")
+debt_vars <- c("GRAD_DEBT_MDN", "DEBT_MDN", "PELL_DEBT_MDN", "NOPELL_DEBT_MDN",
+               "FIRSTGEN_DEBT_MDN", "LO_INC_DEBT_MDN", "HI_INC_DEBT_MDN", "CDR3")
+major_vars <- c("PCIP11", "PCIP14", "PCIP24", "PCIP51", "PCIP52")
+
+inst <- raw[, c(id_vars, admission_vars, student_vars, cost_vars, resource_vars,
+                completion_vars, earnings_vars, debt_vars, major_vars)]
+dim(inst)
+```
+
+### Net price
+
+Net price is split into a public column (`_PUB`) and a private column (`_PRIV`), 
+and each school only fills in one of them. We combine each pair into one column 
+so public and private schools can be compared directly.
+
+```{r}
+combine_pub_priv <- function(pub, priv) {
+  return(ifelse(!is.na(pub), pub, priv))
+}
+
+price_vars <- c("NPT4", "NPT41", "NPT42", "NPT43", "NPT44", "NPT45")
+for (i in seq_along(price_vars)) {
+  pub_col <- str_c(price_vars[i], "_PUB")
+  priv_col <- str_c(price_vars[i], "_PRIV")
+  inst[[price_vars[i]]] <- combine_pub_priv(inst[[pub_col]], inst[[priv_col]])
+  inst[[pub_col]] <- NULL
+  inst[[priv_col]] <- NULL
+}
+```
+
+### Locale
+
+`LOCALE` is empty in the 2022-23 file, so we take it from the most recent 
+institution file and join it on `UNITID`. We also make `LOCALE_TYPE` (city, 
+suburb, town, rural) from the first digit of the code.
+
+```{r}
+recent <- read.csv(file = "../data/raw/Most-Recent-Cohorts-Institution.csv", header = TRUE, 
+                   na.strings = na_codes)
+inst <- left_join(x = inst, y = recent[, c("UNITID", "LOCALE")], by = "UNITID")
+
+inst$LOCALE_TYPE <- factor(str_sub(as.character(inst$LOCALE), start = 1, end = 1),
+                           levels = c("1", "2", "3", "4"),
+                           labels = c("City", "Suburb", "Town", "Rural"))
+inst$LOCALE <- factor(inst$LOCALE,
+                      levels = c(11, 12, 13, 21, 22, 23, 31, 32, 33, 41, 42, 43),
+                      labels = c("City: large", "City: midsize", "City: small",
+                                 "Suburb: large", "Suburb: midsize", "Suburb: small",
+                                 "Town: fringe", "Town: distant", "Town: remote",
+                                 "Rural: fringe", "Rural: distant", "Rural: remote"))
+table(inst$LOCALE_TYPE)
+```
+
+### Labels and column order
+
+`CONTROL`, `REGION`, `PREDDEG`, and `HIGHDEG` are numeric codes, so we turn 
+them into factors with labels from the Scorecard documentation.
+
+```{r}
+inst$CONTROL <- factor(inst$CONTROL, levels = 1:3,
+                       labels = c("Public", "Private nonprofit", "For-profit"))
+inst$REGION <- factor(inst$REGION, levels = 0:9,
+                      labels = c("U.S. Service Schools", "New England", "Mid East",
+                                 "Great Lakes", "Plains", "Southeast", "Southwest",
+                                 "Rocky Mountains", "Far West", "Outlying Areas"))
+inst$PREDDEG <- factor(inst$PREDDEG, levels = 0:4,
+                       labels = c("Not classified", "Certificate", "Associate",
+                                  "Bachelor's", "Graduate"))
+inst$HIGHDEG <- factor(inst$HIGHDEG, levels = 0:4,
+                       labels = c("Non-degree", "Certificate", "Associate",
+                                  "Bachelor's", "Graduate"))
+
+id_vars <- c(id_vars, "LOCALE", "LOCALE_TYPE")
+cost_vars <- c("COSTT4_A", "TUITIONFEE_IN", "TUITIONFEE_OUT", price_vars)
+inst <- inst[, c(id_vars, admission_vars, student_vars, cost_vars, resource_vars,
+                 completion_vars, earnings_vars, debt_vars, major_vars)]
+dim(inst)
+table(inst$CONTROL)
+```
+
+We also looked for impossible values (rates outside 0 to 1, negative enrollment) 
+and didn't find any. A few schools have 0 undergrads or a negative net price, 
+but those are real, so we left them in. If you use `log(UGDS)`, filter to 
+`UGDS > 0` first.
+
+## 2. Field of study data
+
+`read.csv()` reads `CIPCODE` as a number, which drops the leading zero 
+(`"0109"` turns into `109`). Since the first two digits are the broad field, we 
+wrote `pad_cipcode()` to add the zeros back.
+
+```{r}
+fos_raw <- read.csv(file = "../data/raw/Most-Recent-Cohorts-Field-of-Study.csv", 
+                    header = TRUE, na.strings = na_codes)
+
+pad_cipcode <- function(code) {
+  code <- as.character(code)
+  return(str_c(str_sub("0000", start = 1, end = 4 - str_length(code)), code))
+}
+fos_raw$CIPCODE <- pad_cipcode(fos_raw$CIPCODE)
+head(fos_raw$CIPCODE)
+```
+
+We keep the columns our outline uses, plus the counts of working graduates 
+(we need those below).
+
+```{r}
+fos_id_vars <- c("UNITID", "OPEID6", "INSTNM", "CONTROL", "MAIN",
+                 "CIPCODE", "CIPDESC", "CREDLEV", "CREDDESC", "DISTANCE")
+fos_earn_vars <- c("EARN_COUNT_WNE_1YR", "EARN_MDN_1YR", "EARN_MDN_4YR",
+                   "EARN_MDN_5YR", "EARN_MDN_7YR",
+                   "EARN_PELL_WNE_MDN_1YR", "EARN_NOPELL_WNE_MDN_1YR",
+                   "EARN_MALE_WNE_MDN_1YR", "EARN_NOMALE_WNE_MDN_1YR",
+                   "EARN_GT_THRESHOLD_1YR", "EARN_IN_STATE_1YR",
+                   "EARN_COUNT_WNE_4YR", "EARN_GT_THRESHOLD_4YR",
+                   "EARN_COUNT_WNE_5YR", "EARN_GT_THRESHOLD_5YR")
+fos_debt_vars <- c("DEBT_ALL_STGP_EVAL_MDN", "DEBT_ALL_STGP_EVAL_MDN10YRPAY",
+                   "DEBT_ALL_PP_EVAL_MDN", "DEBT_PELL_STGP_EVAL_MDN",
+                   "DEBT_NOPELL_STGP_EVAL_MDN")
+fos_repay_vars <- c("BBRR2_FED_COMP_DFLT", "BBRR2_FED_COMP_MAKEPROG",
+                    "BBRR2_FED_COMP_PAIDINFULL")
+fos_nat_vars <- c("EARN_MDN_4YR_NAT", "EARN_P25_4YR_NAT", "EARN_P75_4YR_NAT")
+
+fos <- fos_raw[, c(fos_id_vars, fos_earn_vars, fos_debt_vars, fos_repay_vars, 
+                   fos_nat_vars)]
+dim(fos)
+```
+
+A lot of programs are small, so all of their outcomes are hidden for privacy and 
+the row is just a school and a major name. We drop rows that don't have at least 
+one earnings, debt, or repayment value.
+
+```{r}
+outcome_cols <- c(fos_earn_vars, fos_debt_vars, fos_repay_vars)
+has_outcome <- apply(!is.na(fos[, outcome_cols]), 1, any)
+table(has_outcome)
+fos <- fos[has_outcome, ]
+```
+
+### Fixing a few columns
+
+- Major names end with a period, so we take it off.
+- `CONTROL` says `"Private, nonprofit"` here but `"Private nonprofit"` in the 
+school file, so we make them match.
+
+```{r}
+fos$CIPDESC <- str_replace(fos$CIPDESC, "\\.$", "")
+fos$CONTROL <- str_replace(fos$CONTROL, "Private, nonprofit", "Private nonprofit")
+fos$CONTROL <- str_replace(fos$CONTROL, "Private, for-profit", "For-profit")
+fos$CONTROL <- factor(fos$CONTROL, levels = c("Public", "Private nonprofit", "For-profit", "Foreign"))
+fos$CREDDESC <- factor(fos$CREDDESC)
+table(fos$CONTROL)
+```
+
+`EARN_GT_THRESHOLD_1YR` and `EARN_IN_STATE_1YR` turned out to be counts of 
+graduates, not percentages, so we divide by the number of working graduates to 
+get a share. Shares over 1 can't happen, so we set those to `NA`. We skipped 
+the 4-year version because about 12% of its shares came out over 1, which means 
+the two counts don't line up.
+
+```{r}
+count_vars <- c("EARN_GT_THRESHOLD_1YR", "EARN_IN_STATE_1YR", "EARN_GT_THRESHOLD_5YR")
+denom_vars <- c("EARN_COUNT_WNE_1YR", "EARN_COUNT_WNE_1YR", "EARN_COUNT_WNE_5YR")
+
+for (i in seq_along(count_vars)) {
+  share <- fos[[count_vars[i]]] / fos[[denom_vars[i]]]
+  fos[[str_c(count_vars[i], "_SHARE")]] <- ifelse(share > 1, NA, share)
+}
+```
+
+The repayment rates (`BBRR2_...`) are stored as text ranges like `"0.10 - 0.19"`, 
+`"<=0.20"`, or `">=0.80"`, so we can't do math on them. `range_to_number()` 
+turns each one into the middle of the range. We keep the original text in 
+`_RANGE` columns.
+
+```{r}
+range_to_number <- function(x) {
+  no_symbol <- str_replace(x, "<=|>=", "")
+  low <- as.numeric(str_split_i(no_symbol, " - ", 1))
+  high <- as.numeric(str_split_i(no_symbol, " - ", 2))
+  result <- ifelse(str_detect(x, "<="), low / 2,
+                   ifelse(str_detect(x, ">="), (low + 1) / 2,
+                          ifelse(str_detect(x, " - "), (low + high) / 2, low)))
+  return(result)
+}
+
+for (i in seq_along(fos_repay_vars)) {
+  fos[[str_c(fos_repay_vars[i], "_RANGE")]] <- fos[[fos_repay_vars[i]]]
+  fos[[fos_repay_vars[i]]] <- range_to_number(fos[[fos_repay_vars[i]]])
+}
+summary(fos$BBRR2_FED_COMP_DFLT)
+
+fos <- fos[, c(fos_id_vars, fos_earn_vars, str_c(count_vars, "_SHARE"), fos_debt_vars,
+               fos_repay_vars, str_c(fos_repay_vars, "_RANGE"), fos_nat_vars)]
+dim(fos)
+```
+
+## 3. Data dictionary and saving
+
+We save a data dictionary with what each column means and what percent of it is 
+filled in.
+
+```{r}
+inst_desc <- c(
+  "Unique school ID", "School name", "City", "State", "Public, private nonprofit, or for-profit",
+  "Region of the U.S.", "Main degree awarded", "Highest degree awarded",
+  "1 = main campus", "Number of branch campuses", "1 = online-only school",
+  "Locale (city/suburb/town/rural and size)", "Broad locale type: city, suburb, town, or rural",
+  "Admission rate", "Average SAT score of admitted students",
+  "Undergraduate enrollment", "Share of undergrads who are part-time", "Share of undergrads who are women",
+  "Share of undergrads who are White", "Share of undergrads who are Black",
+  "Share of undergrads who are Hispanic", "Share of undergrads who are Asian",
+  "Share of undergrads with a Pell grant (low income)", "Share of undergrads with a federal loan",
+  "Average yearly cost of attendance (sticker price)", "In-state tuition and fees", "Out-of-state tuition and fees",
+  "Average net price (cost after grants)", "Net price, family income $0-30,000",
+  "Net price, family income $30,001-48,000", "Net price, family income $48,001-75,000",
+  "Net price, family income $75,001-110,000", "Net price, family income $110,001+",
+  "Average monthly faculty salary", "Share of faculty who are full-time",
+  "Instructional spending per student", "Student to faculty ratio",
+  "Completion rate within 150% of normal time, first-time full-time students (4-year schools)",
+  "Completion rate within 150% of normal time (less-than-4-year schools)",
+  "Completion rate within 150% of normal time for Pell students (4-year schools)",
+  "Completion rate within normal time, 4 years (4-year schools)",
+  "Share of all students (including part-time and transfer) earning an award within 8 years",
+  "Transfer rate, first-time full-time students (4-year schools)",
+  "First-year retention rate, full-time students (4-year schools)",
+  "First-year retention rate, full-time students (less-than-4-year schools)",
+  "Median earnings 1 year after completion", "Median earnings 6 years after entry",
+  "Median earnings 10 years after entry",
+  "Share earning more than a high school graduate, 6 years after entry",
+  "Share earning more than a high school graduate, 10 years after entry",
+  "Median debt of graduates", "Median debt of all borrowers (including non-completers)",
+  "Median debt of Pell students", "Median debt of non-Pell students",
+  "Median debt of first-generation students", "Median debt, family income $0-30,000",
+  "Median debt, family income $75,001+", "3-year loan default rate",
+  "Share of degrees in computer science", "Share of degrees in engineering",
+  "Share of degrees in liberal arts", "Share of degrees in health",
+  "Share of degrees in business")
+
+fos_desc <- c(
+  "Unique school ID (matches the institution file)", "6-digit OPE ID (school system ID)", "School name",
+  "Public, private nonprofit, for-profit, or foreign", "1 = main campus",
+  "Major code (first two digits = broad field)", "Major name", "Credential level code (1-8)",
+  "Credential level name", "Distance-education indicator for the program",
+  "Number of graduates working and not enrolled, 1 year after completion",
+  "Median earnings 1 year after completion", "Median earnings 4 years after completion",
+  "Median earnings 5 years after completion", "Median earnings 7 years after completion",
+  "Median earnings 1 year out, Pell recipients", "Median earnings 1 year out, non-Pell recipients",
+  "Median earnings 1 year out, men", "Median earnings 1 year out, not men",
+  "COUNT of graduates earning more than a high school graduate, 1 year out",
+  "COUNT of graduates working in the same state, 1 year out",
+  "Number of graduates working and not enrolled, 4 years after completion",
+  "COUNT of graduates earning more than a high school graduate, 4 years out",
+  "Number of graduates working and not enrolled, 5 years after completion",
+  "COUNT of graduates earning more than a high school graduate, 5 years out",
+  "Share of graduates earning more than a high school graduate, 1 year out",
+  "Share of graduates working in the same state, 1 year out",
+  "Share of graduates earning more than a high school graduate, 5 years out",
+  "Median student loan debt of graduates (Stafford and Grad PLUS)",
+  "Estimated monthly payment on that debt (10-year plan)",
+  "Median Parent PLUS debt (borrowed by parents)",
+  "Median student loan debt, Pell recipients", "Median student loan debt, non-Pell recipients",
+  "Share of graduates in default 2 years into repayment (midpoint of reported range)",
+  "Share of graduates making progress on their loans, 2 years in (midpoint of reported range)",
+  "Share of graduates who paid their loans in full, 2 years in (midpoint of reported range)",
+  "Original reported range for default share", "Original reported range for making-progress share",
+  "Original reported range for paid-in-full share",
+  "National median earnings 4 years out, same major and credential",
+  "National 25th percentile earnings 4 years out, same major and credential",
+  "National 75th percentile earnings 4 years out, same major and credential")
+
+pct_filled <- function(df) {
+  return(round(100 * vapply(df, function(x) mean(!is.na(x)), numeric(1)), 1))
+}
+
+data_dictionary <- rbind(
+  data.frame(file = "22-23_institution.csv", variable = names(inst),
+             description = inst_desc, pct_filled = pct_filled(inst), row.names = NULL),
+  data.frame(file = "22-23_field_of_study.csv", variable = names(fos),
+             description = fos_desc, pct_filled = pct_filled(fos), row.names = NULL))
+
+write_csv(x = inst, file = "../data/clean/22-23_institution.csv", na = "NA")
+write_csv(x = fos, file = "../data/clean/22-23_field_of_study.csv", na = "NA")
+write_csv(x = data_dictionary, file = "../data/clean/22-23_data_dictionary.csv", na = "NA")
+```
+
+The final school file has 6,484 schools and 63 variables, and the field of 
+study file has 75,572 programs and 42 variables.
+
+To load them in the main project file:
+
+```{r, eval = FALSE}
+inst <- read.csv(file = "../data/clean/22-23_institution.csv", header = TRUE)
+fos <- read.csv(file = "../data/clean/22-23_field_of_study.csv", header = TRUE)
+fos$CIPCODE <- pad_cipcode(fos$CIPCODE)   # copy pad_cipcode() from above, 
+#read.csv drops the zeros again
+```

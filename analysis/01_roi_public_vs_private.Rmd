@@ -1,0 +1,203 @@
+---
+title: "ROI: Private vs. Public Colleges"
+author: "Nabil Danandeh"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r libraries}
+library(tidyverse)   # readr, dplyr, ggplot2, stringr, tibble
+```
+
+## Question
+
+**Do graduates of private schools earn enough more to justify the higher cost and debt?**
+
+To answer this, we used earnings (`EARN_MDN_1YR`, `EARN_MDN_4YR`) and graduate 
+debt (`DEBT_ALL_STGP_EVAL_MDN`) from the  pre-cleaned field-of-study file, and 
+merged in each school's yearly cost of attendance (`COSTT4_A`) from the 
+institution file using `UNITID` (School ID).
+
+## Step 1: Load and merge the two datasets:
+
+First we join the field-of-study file with the institution file by `UNITID` so 
+every program also has its school's yearly cost of attendance. we keep the three 
+U.S. school types (`Public`, `Private nonprofit`, and `For-profit`), and use the 
+first two digits of `CIPCODE` to get each program's broad major group.
+
+```{r step1-load-merge, message=FALSE, warning=FALSE}
+
+inst <- read.csv("../data/clean/22-23_institution.csv", header = TRUE)
+fos <- read.csv("../data/clean/22-23_field_of_study.csv", header = TRUE)
+inst_cost <- select(inst, UNITID, COSTT4_A)
+sectors <- c("Public", "Private nonprofit", "For-profit")
+roi <- inner_join(fos, inst_cost, by = "UNITID") |>
+  filter(CONTROL %in% sectors) |>
+  mutate(
+    CONTROL = factor(CONTROL, levels = sectors),
+    major_group = factor(floor(CIPCODE / 100)),
+    CREDDESC = factor(CREDDESC)
+  )
+nrow(roi)
+table(roi$CONTROL)
+```
+
+After merging using `UNITID`, we have 75,132 programs in 3 distinct groups: 
+44,647 at public schools, 22,774 at private nonprofit schools, and 7,711 at 
+for-profit schools.
+
+## Step 2: Average earnings, debt, and yearly cost by school type
+
+Next, we compared average 1-year earnings, 4-year earnings, graduate debt, and 
+yearly cost of attendance across the three school types.
+
+```{r step2-summary}
+roi_summary <- roi |>
+  group_by(CONTROL) |>
+  summarize(
+    programs = length(UNITID),
+    earn_1yr = round(mean(EARN_MDN_1YR, na.rm = TRUE)),
+    earn_4yr = round(mean(EARN_MDN_4YR, na.rm = TRUE)),
+    med_earn_4yr = round(median(EARN_MDN_4YR, na.rm = TRUE)),
+    avg_debt = round(mean(DEBT_ALL_STGP_EVAL_MDN, na.rm = TRUE)),
+    med_debt = round(median(DEBT_ALL_STGP_EVAL_MDN, na.rm = TRUE)),
+    yearly_cost = round(mean(COSTT4_A, na.rm = TRUE))
+  )
+print(as.data.frame(roi_summary))
+```
+
+On average, private nonprofit graduates earn the most **$61,725** after 1 year 
+and **$73,133** after 4 years. Public school graduates earn **$54,914** after 1 
+year and **$64,939** after 4. for-profit schools had the lowest graduate 
+outcomes at  **$43,674** after 1 year and **$48,329** after 4 years. However, 
+private nonprofit schools cost **$52,727** a year before aid, which is over 
+**$31,000** more per year than public schools (on average **$21,308**) and leaves 
+graduates with **$38,036** in average debt compared with **$23,850** at public 
+schools. For-profit schools charge more per year than public schools (**$28,545**) 
+while their graduates earn much less.
+
+## Step 3: Boxplots of earnings, debt, and cost by school type
+
+By using boxplots we can see the full spread of the different variables we are 
+looking at
+
+```{r step3-boxplots, fig.width=8, fig.height=5}
+cols <- c("steelblue", "seagreen", "firebrick")
+boxplot(EARN_MDN_1YR ~ CONTROL, data = roi, col = cols, ylim = c(0, 160000),
+        xlab = "School type", ylab = "Median 1-year earnings ($)",
+        main = "Earnings 1 year after graduation by school type")
+boxplot(EARN_MDN_4YR ~ CONTROL, data = roi, col = cols, ylim = c(0, 180000),
+        xlab = "School type", ylab = "Median 4-year earnings ($)",
+        main = "Earnings 4 years after graduation by school type")
+boxplot(DEBT_ALL_STGP_EVAL_MDN ~ CONTROL, data = roi, col = cols, ylim = c(0, 120000),
+        xlab = "School type", ylab = "Median graduate debt ($)",
+        main = "Graduate debt by school type")
+boxplot(COSTT4_A ~ CONTROL, data = roi, col = cols, ylim = c(0, 90000),
+        xlab = "School type", ylab = "Yearly cost of attendance ($)",
+        main = "Yearly cost of attendance by school type")
+```
+
+The earnings boxplots for public and private nonprofit schools overlap quite a 
+bit (many public programs earn just as much as private nonprofit programs), 
+while for-profit programs sit clearly lower. However, the yearly cost boxes for 
+public and private nonprofit schools barely overlap at all, showing how much 
+higher private nonprofit costs of attendance are.
+
+## Step 4: Welch t-tests across school types
+
+We run Welch two-sample t-tests (used because the school types have different 
+spreads and sample sizes) (`var.equal = FALSE`) to check whether the differences 
+in 4-year earnings, debt, and yearly cost between school types are real or just 
+due to chance.
+
+```{r step4-ttests}
+pub <- roi[roi$CONTROL == "Public", ]
+priv <- roi[roi$CONTROL == "Private nonprofit", ]
+fp <- roi[roi$CONTROL == "For-profit", ]
+t_e4_pp <- t.test(priv$EARN_MDN_4YR, pub$EARN_MDN_4YR, var.equal = FALSE)
+t_e4_fp <- t.test(fp$EARN_MDN_4YR, pub$EARN_MDN_4YR, var.equal = FALSE)
+t_e4_pf <- t.test(priv$EARN_MDN_4YR, fp$EARN_MDN_4YR, var.equal = FALSE)
+t_debt_pp <- t.test(priv$DEBT_ALL_STGP_EVAL_MDN, pub$DEBT_ALL_STGP_EVAL_MDN, 
+                    var.equal = FALSE)
+t_cost_pp <- t.test(priv$COSTT4_A, pub$COSTT4_A, var.equal = FALSE)
+t_cost_fp <- t.test(fp$COSTT4_A, pub$COSTT4_A, var.equal = FALSE)
+ttest_table <- data.frame(
+  Comparison = c("4-yr earnings: Private NP vs Public",
+                 "4-yr earnings: For-profit vs Public",
+                 "4-yr earnings: Private NP vs For-profit",
+                 "Debt: Private NP vs Public",
+                 "Yearly cost: Private NP vs Public",
+                 "Yearly cost: For-profit vs Public"),
+  Difference = round(as.numeric(c(
+    t_e4_pp$estimate[1] - t_e4_pp$estimate[2], t_e4_fp$estimate[1] - t_e4_fp$estimate[2],
+    t_e4_pf$estimate[1] - t_e4_pf$estimate[2], t_debt_pp$estimate[1] - t_debt_pp$estimate[2],
+    t_cost_pp$estimate[1] - t_cost_pp$estimate[2], t_cost_fp$estimate[1] - t_cost_fp$estimate[2]
+  ))),
+  p_value = c(t_e4_pp$p.value, t_e4_fp$p.value, t_e4_pf$p.value,
+              t_debt_pp$p.value, t_cost_pp$p.value, t_cost_fp$p.value)
+)
+print(ttest_table)
+```
+
+Every p-value is practically 0, so all of these gaps are real. Without adjusting 
+for major or degree level, private nonprofit programs earn about **$8,193** more 
+per year after 4 years than public programs, but they also come with **$14,186** 
+more debt and **$31,418** higher yearly cost of attendance. For-profit programs 
+earn **$16,611** less than public programs while charging **$7,236** more per year.
+
+## Step 5: Regression comparing same major and degree
+
+Raw averages can be misleading because school types offer different degrees 
+(for example, for-profit schools offer lots of certificates, while private 
+nonprofits offer more graduate degrees) To compare the same degree types, I run 
+a regression of 4-year earnings (and 1-year earnings) on `CONTROL` both before 
+and after adding `major_group` and `CREDDESC`.
+
+```{r step5-regression}
+fit_raw_4yr <- lm(EARN_MDN_4YR ~ CONTROL, data = roi)
+fit_adj_4yr <- lm(EARN_MDN_4YR ~ CONTROL + major_group + CREDDESC, data = roi)
+fit_raw_1yr <- lm(EARN_MDN_1YR ~ CONTROL, data = roi)
+fit_adj_1yr <- lm(EARN_MDN_1YR ~ CONTROL + major_group + CREDDESC, data = roi)
+s_r4 <- summary(fit_raw_4yr)
+s_a4 <- summary(fit_adj_4yr)
+s_r1 <- summary(fit_raw_1yr)
+s_a1 <- summary(fit_adj_1yr)
+reg_table <- data.frame(
+  Model = c("4-yr: school type only", "4-yr: + major & degree",
+            "1-yr: school type only", "1-yr: + major & degree"),
+  Private_NP_vs_Public = round(c(s_r4$coefficients[2, 1], s_a4$coefficients[2, 1],
+                                 s_r1$coefficients[2, 1], s_a1$coefficients[2, 1])),
+  For_Profit_vs_Public = round(c(s_r4$coefficients[3, 1], s_a4$coefficients[3, 1],
+                                 s_r1$coefficients[3, 1], s_a1$coefficients[3, 1])),
+  R_squared = round(c(s_r4$r.squared, s_a4$r.squared, s_r1$r.squared, s_a1$r.squared), 3)
+)
+print(reg_table)
+```
+
+Adding major and degree level changes things. School type alone explains only 
+about **7%** of the difference in 4-year earnings (`R^2 = 0.065`), while adding 
+major and degree brings us to a whopping **53%** (`R^2 = 0.529`). Once we 
+compare graduates with the same broad major and degree level, the private 
+nonprofit earnings boost drops by more than half—from **+$8,193** down to just 
+**+$3,282** per year after 4 years (and **+$2,781** after 1 year). However, 
+for-profit graduates still earn **$9,212** less per year after 4 years than 
+public graduates with the same major and degree.
+
+## Conclusions
+
+* **Private nonprofit vs. public:** Private nonprofit schools cost about 
+**$31,418** more per year (before aid) and leave graduates with **$14,186** 
+more debt, but once you compare the same major and degree level, graduates only 
+earn about **$3,282** more per year 4 years out. It is hard to justify the extra 
+cost of attendance for a relatively miniscule advantage in pay.
+* **For-profit vs. public:** For-profit schools are the worst investment on 
+average. They cost **$7,236** more per year compared to public schools, yet 
+graduates earn **$9,212** less per year.
+* **What we learned from regression:** Your major and degree level matter much 
+more for earnings than whether your school is public or private.

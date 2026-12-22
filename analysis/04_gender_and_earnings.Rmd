@@ -1,0 +1,211 @@
+---
+title: "Do Colleges With More Women Pay Off Less?"
+author: "Ayaan Zaheer"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r libraries}
+library(ggplot2)
+dir.create("../figures", showWarnings = FALSE)   # folder for saved plots
+```
+
+## Why the question changed
+
+The original goal was to compare men and women who finished the same program, using `EARN_MALE_WNE_MDN_1YR` and `EARN_NOMALE_WNE_MDN_1YR` from the College Scorecard field of study file. The data dictionary shows both columns are 0% filled in the 2022-23 release, so that comparison is impossible.
+
+```{r check-empty}
+dict <- read.csv("../data/clean/22-23_data_dictionary.csv")
+dict[grepl("MALE", dict$variable), c("variable", "pct_filled")]
+```
+
+Instead I used `UGDS_WOMEN`, the share of undergrads at each school who are women, and asked:
+
+1. Do schools with more women have lower graduate earnings?
+2. Is that because of gender, or because of the majors the school offers?
+3. Does the answer change between public and private schools?
+
+## Load and filter
+
+Bachelor's schools with at least 500 undergrads and no missing values in the columns used. The `PCIP` columns are the share of degrees in computer science, engineering, health, business and liberal arts.
+
+```{r filter}
+inst <- read.csv("../data/clean/22-23_institution.csv")
+bach <- inst[inst$PREDDEG == "Bachelor's", ]
+
+vars <- c("UGDS_WOMEN", "MD_EARN_WNE_P10", "MD_EARN_WNE_1YR",
+          "PCIP11", "PCIP14", "PCIP51", "PCIP52", "PCIP24", "CONTROL", "UGDS")
+df <- bach[complete.cases(bach[, vars]) & bach$UGDS >= 500, vars]
+nrow(df)   # number of schools
+
+df$CONTROL <- factor(df$CONTROL, levels = c("Public", "Private nonprofit", "For-profit"))
+
+# change shares to percents so slopes are easier to read
+df$women_pct   <- 100 * df$UGDS_WOMEN
+df$cs_pct      <- 100 * df$PCIP11
+df$eng_pct     <- 100 * df$PCIP14
+df$health_pct  <- 100 * df$PCIP51
+df$bus_pct     <- 100 * df$PCIP52
+df$libarts_pct <- 100 * df$PCIP24
+
+summary(df$women_pct)
+table(df$CONTROL)
+```
+
+## Scatterplot
+
+```{r scatter}
+p_scatter <- ggplot(df, aes(x = women_pct, y = MD_EARN_WNE_P10)) +
+  geom_point(aes(color = CONTROL), alpha = 0.5) +
+  geom_smooth(method = "lm", color = "black") +
+  labs(title = "% women vs median earnings 10 years after entry",
+       x = "Undergrads who are women (%)", y = "Median earnings ($)", color = "School type") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+p_scatter
+ggsave("../figures/scatter.png", p_scatter, width = 8, height = 4.6, dpi = 200)
+```
+
+## 1. Simple regression
+
+```{r simple-lm}
+fit_raw <- lm(MD_EARN_WNE_P10 ~ women_pct, data = df)
+summary(fit_raw)
+coef(fit_raw)["women_pct"] * 10   # change in earnings for 10 more points of women
+```
+
+## 2. Multiple regression (add majors and school type)
+
+If the women slope gets close to 0 here, the gap comes from the majors and not gender.
+
+```{r multi-lm}
+fit_adj <- lm(MD_EARN_WNE_P10 ~ women_pct + cs_pct + eng_pct + health_pct +
+                bus_pct + libarts_pct + CONTROL, data = df)
+summary(fit_adj)
+coef(fit_adj)["women_pct"] * 10
+
+# how women share lines up with each major
+cor(df$women_pct, df$health_pct)
+cor(df$women_pct, df$eng_pct)
+```
+
+Same two models on earnings 1 year after graduating:
+
+```{r one-year}
+fit_raw_1 <- lm(MD_EARN_WNE_1YR ~ women_pct, data = df)
+fit_adj_1 <- lm(MD_EARN_WNE_1YR ~ women_pct + cs_pct + eng_pct + health_pct +
+                  bus_pct + libarts_pct + CONTROL, data = df)
+coef(fit_raw_1)["women_pct"] * 10
+coef(fit_adj_1)["women_pct"] * 10
+```
+
+## 3. Bootstrap confidence intervals
+
+Earnings are skewed, so instead of trusting the normal theory CIs I wrote a bootstrap: resample the schools, refit the model, save the slope, and repeat 2,000 times. The middle 95% is the CI.
+
+```{r boot-function}
+boot_slope <- function(formula, data, B = 2000) {
+  slopes <- numeric(B)
+  for (b in 1:B) {
+    rows <- sample(1:nrow(data), replace = TRUE)   # resample schools
+    fit <- lm(formula, data = data[rows, ])
+    slopes[b] <- coef(fit)["women_pct"] * 10
+  }
+  quantile(slopes, c(0.025, 0.975))
+}
+```
+
+```{r boot-run}
+set.seed(20)
+ci_raw   <- boot_slope(formula(fit_raw), df)
+ci_adj   <- boot_slope(formula(fit_adj), df)
+ci_raw_1 <- boot_slope(formula(fit_raw_1), df)
+ci_adj_1 <- boot_slope(formula(fit_adj_1), df)
+
+results <- data.frame(
+  model = c("10 yrs: gender only", "10 yrs: + majors & school type",
+            "1 yr: gender only", "1 yr: + majors & school type"),
+  slope = 10 * c(coef(fit_raw)["women_pct"], coef(fit_adj)["women_pct"],
+                 coef(fit_raw_1)["women_pct"], coef(fit_adj_1)["women_pct"]),
+  lower = c(ci_raw[1], ci_adj[1], ci_raw_1[1], ci_adj_1[1]),
+  upper = c(ci_raw[2], ci_adj[2], ci_raw_1[2], ci_adj_1[2])
+)
+results[, 2:4] <- round(results[, 2:4])
+results$R_squared <- round(c(summary(fit_raw)$r.squared, summary(fit_adj)$r.squared,
+                             summary(fit_raw_1)$r.squared, summary(fit_adj_1)$r.squared), 3)
+results
+```
+
+If a CI crosses 0, there's no real effect in that model.
+
+```{r slope-plot, fig.width = 8, fig.height = 4}
+results$model <- factor(results$model, levels = rev(results$model))   # keep table order
+
+p_slopes <- ggplot(results, aes(x = slope, y = model)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_segment(aes(x = lower, xend = upper, yend = model), color = "steelblue", linewidth = 1) +
+  geom_point(size = 3, color = "darkred") +
+  labs(title = "Change in earnings per 10 more points of women",
+       subtitle = "Dot = regression slope, line = bootstrap 95% CI",
+       x = "Change in median earnings ($)", y = NULL) +
+  theme_minimal() +
+  theme(plot.margin = margin(5, 25, 5, 5))
+p_slopes
+ggsave("../figures/slopes.png", p_slopes, width = 9, height = 4, dpi = 200)
+```
+
+## 4. Public vs private schools
+
+The adjusted model above treats school type as a shift in the intercept, so it assumes the women slope is the same for every type. To check that, I fit the models separately for public and private nonprofit schools (for-profits are too few for a stable model).
+
+```{r by-type}
+set.seed(20)
+types <- c("Public", "Private nonprofit")
+by_type <- data.frame()
+
+for (t in types) {
+  sub <- df[df$CONTROL == t, ]
+  f_raw <- MD_EARN_WNE_P10 ~ women_pct
+  f_adj <- MD_EARN_WNE_P10 ~ women_pct + cs_pct + eng_pct + health_pct + bus_pct + libarts_pct
+  ci_r <- boot_slope(f_raw, sub)
+  ci_a <- boot_slope(f_adj, sub)
+  by_type <- rbind(by_type, data.frame(
+    type  = t,
+    n     = nrow(sub),
+    model = c("gender only", "+ majors"),
+    slope = 10 * c(coef(lm(f_raw, sub))["women_pct"], coef(lm(f_adj, sub))["women_pct"]),
+    lower = c(ci_r[1], ci_a[1]),
+    upper = c(ci_r[2], ci_a[2])))
+}
+by_type[, 4:6] <- round(by_type[, 4:6])
+by_type
+```
+
+```{r type-plot, fig.width = 8, fig.height = 4}
+by_type$label <- paste(by_type$type, "|", by_type$model)
+by_type$label <- factor(by_type$label, levels = rev(by_type$label))
+
+p_type <- ggplot(by_type, aes(x = slope, y = label)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_segment(aes(x = lower, xend = upper, yend = label), color = "steelblue", linewidth = 1) +
+  geom_point(size = 3, color = "darkred") +
+  labs(title = "Women share effect by school type (10 years after entry)",
+       subtitle = "Dot = regression slope, line = bootstrap 95% CI",
+       x = "Change in median earnings per 10 more points of women ($)", y = NULL) +
+  theme_minimal() +
+  theme(plot.margin = margin(5, 25, 5, 5))
+p_type
+ggsave("../figures/by_type.png", p_type, width = 9, height = 4, dpi = 200)
+```
+
+## Takeaway
+
+Across all schools, the earnings gap linked to a higher share of women is explained by the majors schools offer: schools with more women give out more health degrees and fewer engineering degrees. Split by school type, the picture is less clean. At public schools a gap remains even after controlling for majors, while at private nonprofits the sign flips, so the pooled near-zero result partly comes from two opposite effects canceling out.
+
+This is school level data, so it does not show whether individual women earn less than men in the same job.

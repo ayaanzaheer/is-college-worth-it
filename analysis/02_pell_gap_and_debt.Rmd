@@ -1,0 +1,180 @@
+---
+title: "Economic Mobility and Debt Burden"
+author: "Jeremiah David"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r libraries}
+library(tidyverse)   # readr, dplyr, ggplot2, stringr, tibble
+```
+
+```{r load}
+sectors <- c("Public", "Private nonprofit", "For-profit")
+inst <- read_csv("../data/clean/22-23_institution.csv", guess_max = 10000, show_col_types = FALSE) |>
+  mutate(CONTROL = factor(CONTROL, levels = sectors))
+fos <- read_csv("../data/clean/22-23_field_of_study.csv", guess_max = 100000, show_col_types = FALSE,
+                col_types = cols(CIPCODE = col_character())) |>
+  mutate(CONTROL = factor(CONTROL, levels = sectors))
+
+sector_colors <- c("Public" = "steelblue", "Private nonprofit" = "seagreen",
+                   "For-profit" = "firebrick")
+```
+
+# Economic Mobility: Pell vs. Non-Pell
+
+## Graduation rates
+
+**Question:** Do pell students graduate less often than other students at the 
+same type of school?
+
+```{r completion-gap}
+four_year <- inst |>
+  filter(PREDDEG == "Bachelor's", !is.na(C150_4), !is.na(C150_4_PELL), !is.na(CONTROL))
+
+comp_sector <- four_year |>
+  group_by(CONTROL) |>
+  summarize(all = 100 * mean(C150_4), pell = 100 * mean(C150_4_PELL))
+comp_sector
+
+comp_long <- tibble(CONTROL = rep(comp_sector$CONTROL, 2),
+                    group = rep(c("All students", "Pell students"), each = 3),
+                    rate = c(comp_sector$all, comp_sector$pell))
+
+ggplot(comp_long, aes(x = CONTROL, y = rate, fill = group)) +
+  geom_col(position = "dodge") +
+  geom_text(aes(label = round(rate)), position = position_dodge(0.9), vjust = -0.4) +
+  labs(title = "Graduation Rate of Pell Grant Students and All Students", x = "", 
+       y = "Graduation rate (%)", fill = "") +
+  theme_minimal()
+```
+
+Based on the graph, at public universities, Pell students graduate at 47% 
+compared with 52% for all students. At private nonprofits, Pell students have a 
+graduation rate of 52% compared with 57% for all students. The graduation rates 
+are the same at for-profit schools, but only 37% of students graduate there.
+
+## Earnings gap within the same program
+
+**Question:** Do Pell graduates earn less than non-Pell graduates who finished 
+the same degree from the same program?
+
+```{r earnings-gap}
+cred_names <- c("Certificate", "Associate", "Bachelor's", "Post-bacc cert",
+                "Master's", "Doctoral", "Professional", "Grad cert")
+
+earn_cred <- fos |>
+  filter(!is.na(EARN_PELL_WNE_MDN_1YR), !is.na(EARN_NOPELL_WNE_MDN_1YR),
+         CREDLEV %in% c(2, 3, 5)) |>
+  mutate(credential = factor(cred_names[CREDLEV], levels = cred_names[c(2, 3, 5)])) |>
+  group_by(credential) |>
+  summarize(pell = mean(EARN_PELL_WNE_MDN_1YR), no_pell = mean(EARN_NOPELL_WNE_MDN_1YR))
+earn_cred
+
+earn_long <- tibble(credential = rep(earn_cred$credential, 2),
+                    group = rep(c("Non-Pell", "Pell"), each = 3),
+                    earnings = c(earn_cred$no_pell, earn_cred$pell) / 1000)
+
+ggplot(earn_long, aes(x = credential, y = earnings, fill = group)) +
+  geom_col(position = "dodge") +
+  geom_text(aes(label = str_c("$", round(earnings), "k")),
+            position = position_dodge(0.9), vjust = -0.4) +
+  labs(title = "Pell graduates earn less with the same degree",
+       x = "", y = "Earnings 1 year after graduation ($1,000s)", fill = "") +
+  theme_minimal()
+```
+
+Based on the graph Pell graduates earn less than their non-Pell classmates one 
+year after graduating: about $3,000 less with an associate degree 
+($53k vs. $56k), $2,700 less with a bachelor's ($53k vs. $56k), and $2,900 less 
+with a master's ($76k vs. $78k). The gap stays about the same at every degree 
+level, so earning a higher degree raises everyone's pay but does not close the 
+gap for low-income students.
+
+
+## Debt Burden and Repayment
+
+**Question:** Which types of schools and majors leave graduates with debt that's 
+hard to repay?
+
+The debt-to-salary ratio is a program's typical student debt as a percent of its 
+graduates' typical salary one year after graduating. It shows how much graduates 
+owe compared with what they earn in a year. For example, a graduate who owes 
+$25,000 and earns $50,000 has a ratio of 50%, meaning their debt equals half a 
+year's pay. The higher the ratio, the harder the debt is to pay off. We used it as 
+Debt-to-salary (%) = (median debt ÷ median salary 1 year after graduating) × 100.
+
+
+```{r dti}
+debt <- fos |>
+  filter(!is.na(DEBT_ALL_STGP_EVAL_MDN), EARN_MDN_1YR > 0, !is.na(CONTROL),
+         EARN_COUNT_WNE_1YR >= 30) |>
+  mutate(debt_ratio = 100 * DEBT_ALL_STGP_EVAL_MDN / EARN_MDN_1YR)   # debt as % of salary
+
+debt |> group_by(CONTROL) |>
+  summarize(programs = n(), median_ratio = median(debt_ratio),
+            pct_over_half = 100 * mean(debt_ratio > 50))   # owe more than half a year's pay
+
+ggplot(debt, aes(x = CONTROL, y = debt_ratio, fill = CONTROL)) +
+  geom_boxplot(outlier.shape = NA) +
+  scale_fill_manual(values = sector_colors) +
+  coord_cartesian(ylim = c(0, 150)) +
+  labs(title = "Student debt compared with first-year salary",
+       x = "", y = "Debt as % of first-year salary") +
+  theme_minimal() + theme(legend.position = "none")
+```
+
+Private nonprofit colleges leave graduates with the heaviest debt compared with 
+their salary. Their typical program's debt equals 50% of a first-year salary, 
+compared with 40% at public schools and 36% at for-profits, and half of their 
+programs (50%) leave graduates owing more than half a year's pay, compared with 
+31% at public schools.
+
+Private nonprofit graduates borrow the most (a median of about $26,000, compared 
+with $20,000 at public schools), and their higher salaries don't make up for it. 
+For-profits look lowest overall only because most of their programs are short 
+certificates with small loans; for bachelor's degrees alone, for-profit programs 
+have the worst ratio (a median of 64%), and 71% of them leave graduates owing 
+more than half a year's pay. Overall, public colleges give graduates the most 
+manageable debt.
+
+## Which majors have the highest debt-to-income?
+
+**Question:** Which bachelor's majors leave graduates spending the biggest share 
+of their salary on loans?
+
+I grouped bachelor's programs by major and kept majors offered at 20 or more 
+schools. Long major names are shortened so they fit on the chart.
+
+```{r dti-fields}
+
+majors <- debt |>
+  filter(CREDLEV == 3) |>
+  group_by(CIPDESC) |>
+  summarize(programs = n(), median_ratio = median(debt_ratio)) |>
+  filter(programs >= 20) |>
+  mutate(major = str_sub(CIPDESC, 1, 45))
+
+worst <- majors |> arrange(desc(median_ratio)) |> head(10) |>
+  mutate(major = factor(major, levels = major[10:1]))   # highest on top
+worst
+
+ggplot(worst, aes(x = major, y = median_ratio)) +
+  geom_col(fill = "firebrick") +
+  coord_flip() +
+  labs(title = "Majors with the most debt compared with salary",
+       x = "", y = "Debt as % of first-year salary") +
+  theme_minimal()
+```
+
+The hardest majors to repay are mostly in the arts, such as dance, theatre, 
+film and music, where starting pay is low compared with what students borrow. 
+Graphic Communications is the highest, with graduates owing about 90% of a 
+year's salary. All ten majors on the chart leave graduates owing about 
+60% or more of a year's salary.

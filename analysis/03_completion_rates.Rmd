@@ -1,0 +1,258 @@
+---
+title: "What Predicts Whether Students Finish?"
+author: "Tyler Prellwitz"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r libraries}
+library(tidyverse)   # readr, dplyr, ggplot2, stringr, tibble
+```
+
+```{r}
+institution <- read.csv("../data/clean/22-23_institution.csv")
+```
+
+### Which school characteristics predict whether students finish?
+
+
+Before any analysis, we set the baseline to be public schools so each other 
+sector (private non-profit and private for-profit are compared against them)
+
+```{r}
+institution$CONTROL <- relevel(factor(institution$CONTROL), ref = "Public")
+
+# One color per sector used in every plot
+sector_colors <- c("Public" = "#2774AE",             # blue
+                   "Private nonprofit" = "#990000",  # red
+                   "For-profit" = "#2E8B57")         # green
+
+# Factor cost of institution to be per $1000, removes scientific notation
+# from coefficient calculations
+institution$COST_K <- institution$COSTT4_A / 1000
+```
+
+
+# Building the analysis sample
+
+Some schools have a completion rate of exactly 0% or 100%. These are almost
+all tiny schools, where a group of a few students can change the rate to
+either extreme. prep_completion() keeps schools that report C150_4 and have at
+least min_size undergraduates. It prints how many rows were kept out of those
+that report a completion rate
+
+```{r}
+# Compare the size of schools at the 0% & 100% extremes to everyone else
+extreme <- !is.na(institution$C150_4) &
+  (institution$C150_4 == 0 | institution$C150_4 == 1)
+
+# Completion of exactly 0% or 100%
+median(institution$UGDS[extreme], na.rm = TRUE)
+
+# All schools reporting C150_4
+median(institution$UGDS[!is.na(institution$C150_4)], na.rm = TRUE)
+
+```
+
+Use median b/c UGDS (Undergraduate enrollment) is heavily right-skewed, as the
+mean is about 3 times median. Mean is inflated by a few large online
+universities (SNHU, Western Governors, etc.), so the median better
+describes a typical school. Half of the schools at 0% or 100% completion have
+fewer than 96 undergrads, vs about 1,500 overall. We want to remove these tiny
+schools because their rates swing to the extremes from just a few students,
+which throws our analyses off.
+
+```{r}
+prep_completion <- function(df, min_size = 100) {
+# Keeps schools that report completion rates and have at least min_size
+# undergrads (set at default 100)
+
+  has_rate   <- !is.na(df$C150_4)
+  big_enough <- !is.na(df$UGDS) & df$UGDS >= min_size
+  output <- df[has_rate & big_enough, ]
+  cat("Kept", nrow(output), "of", sum(has_rate),
+      "schools that report a completion rate\n")
+  return(output)
+}
+
+# Build the analysis sample used for everything below: 4-year schools with at
+# least 100 undergrads
+comp <- prep_completion(institution, min_size = 100)
+```
+
+# Pell share by sector w/filtered sample
+
+One graph per sector w/fitted linear regression in each. 
+
+```{r, message = FALSE, warning = FALSE}
+ggplot(comp, aes(x = PCTPELL, y = C150_4, color = CONTROL)) +
+  geom_point(alpha = 0.4, size = 1) +
+  geom_smooth(method = "lm", se = FALSE) +
+  facet_wrap(~ CONTROL) +
+  scale_color_manual(values = sector_colors) +
+  scale_x_continuous(labels = scales::percent) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(title = "Completion rate vs. Pell share by sector",
+       x = "Share of undergraduates with a Pell Grant",
+       y = "Six-year completion rate") +
+  theme(legend.position = "none")
+
+# Simple regression of completion on Pell share within each sector
+# (the same lines geom_smooth draws on the plot)
+for (sector in levels(comp$CONTROL)) {
+  sector_lm <- lm(C150_4 ~ PCTPELL, data = comp[comp$CONTROL == sector, ])
+  cat(sector, ": slope =", round(coef(sector_lm)[2], 3),
+      ", R-squared =", round(summary(sector_lm)$r.squared, 3), "\n")
+}
+```
+
+The slope loop adds some new information as nonprofits drop about 6.5
+points per 10-point Pell increase ($R^2$ = 0.34), publics 3.5 ($R^2$ = 0.07),
+and for-profits 2 ($R^2$ = 0.03).
+
+```{r}
+mult_reg_lm <- lm(C150_4 ~ PCTPELL + CONTROL + COST_K, data = institution)
+
+coefs <- summary(mult_reg_lm)$coefficients
+# Run confidence intervals with 95% confidence level
+ci <- confint(mult_reg_lm, level = 0.95)
+
+coef_table <- data.frame(
+  Estimate = round(coefs[, "Estimate"], 4),
+  p_value  = signif(coefs[, "Pr(>|t|)"], 2),
+  CI_lower = round(ci[, 1], 4),
+  CI_upper = round(ci[, 2], 4)
+)
+coef_table
+```
+
+The plot shows the raw relationship between Pell share and completion within
+each sector. The regression combines all schools and estimates the effects
+of each variable via multiple regression.
+
+Each 10-percentage-point increase in Pell share is associated with about 2.2
+percentage points lower completion, and each increase in cost by the $1,000 unit
+for attendance is correlated with 0.66 percentage points of  higher completion
+(95% CI: 0.60 to 0.72, $p < 0.001$) we are confident the association is real
+and positive, holding pell
+share and sector constant.
+
+For sector analysis, at equal Pell share and cost, for-profits complete 3.8
+points below publics and nonprofits 5.8 points below publics. Public schools
+come out ahead of both other sectors once Pell share and cost are accounted for.
+
+Overall, our data supports the fact that schools with a higher Pell share have
+lower completion rates.
+
+## Completion rate vs. Cost
+
+Cost was the strongest predictor in our multiple regression earlier, so we look
+at it in each sector to see if this relationship holds across them. We have
+multiple graphs because the cost of public schools relative to privates is a
+huge difference and we graph the actual dollar amount and not proportions.
+
+```{r, message = FALSE, warning = FALSE}
+ggplot(comp, aes(x = COST_K, y = C150_4, color = CONTROL)) +
+  geom_point(alpha = 0.4, size = 1) +
+  geom_smooth(method = "lm", se = FALSE) +
+  # free_x gives each panel its own cost range (public costs are much lower)
+  facet_wrap(~ CONTROL, scales = "free_x") +
+  scale_color_manual(values = sector_colors) +
+  scale_x_continuous(labels = scales::dollar_format(suffix = "k")) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(title = "Completion rate vs. cost of attendance by sector",
+       x = "Average yearly cost of attendance (thousands)",
+       y = "Six-year completion rate") +
+  theme(legend.position = "none")
+
+# Simple regression of completion on cost within each sector
+# (the same lines geom_smooth draws on the plot)
+for (sector in levels(comp$CONTROL)) {
+  sector_lm <- lm(C150_4 ~ COST_K, data = comp[comp$CONTROL == sector, ])
+  cat(sector, ": slope =", round(coef(sector_lm)[2], 4),
+      ", R-squared =", round(summary(sector_lm)$r.squared, 3), "\n")
+}
+```
+
+The cost of attendance has a strong positive relationship with completion
+percentages at public and private nonprofit schools, but not at for-profits.
+
+For public schools, the data interpretation is every \$10,000 a year in annual
+cost is associated with about 18 percentage points higher in completion rate
+(slope = 0.0178), and has an ($R^2$ = 0.36).
+
+Nonprofits have a slope which is lower (difficult to tell visually b/c scaling
+of x-axis mentioned above) at around 8 points per \$10,000, but fits the
+tightest ($R^2$ = 0.48). Since the range for cost is much higher, a $10k
+difference has less effect than the public schools.
+
+For for-profit schools, the relationship is weak ($R^2$ = 0.02), so a more
+expensive for-profit does not tend to have a difference in graduating their
+students from cheaper ones.
+
+Important point: Cost very likely represents a school's resources and
+selectivity at public and non-profit schools, while for-profit cost seems
+unrelated to the students outcomes.
+
+
+# SAT scores vs. completion rate
+
+I got curious towards the end of this topic regarding completion rates, so I
+ran simple linear regressions of completion rate on the average SAT score of
+admitted students, one for public schools and one for private nonprofits. Only
+schools that report SAT scores are included. I decided to omit the for-profit
+schools, since only 5 of them report SAT scores.
+
+```{r, message = FALSE, warning = FALSE}
+
+# Remove all schools that don't report SAT scores, as well as for-profits
+sat_df <- comp[!is.na(comp$SAT_AVG) & comp$CONTROL != "For-profit", ]
+sat_df$CONTROL <- droplevels(sat_df$CONTROL)
+table(sat_df$CONTROL)
+
+# SAT in units of 100 points so the slope is easier to read
+sat_df$SAT_100 <- sat_df$SAT_AVG / 100
+
+# Analysis 1: public schools only
+public_sat_lm <- lm(C150_4 ~ SAT_100, data = sat_df[sat_df$CONTROL == "Public", ])
+summary(public_sat_lm)
+
+# Analysis 2: private nonprofit schools only
+nonprofit_sat_lm <- lm(C150_4 ~ SAT_100,
+                       data = sat_df[sat_df$CONTROL == "Private nonprofit", ])
+summary(nonprofit_sat_lm)
+
+
+ggplot(sat_df, aes(x = SAT_AVG, y = C150_4, color = CONTROL)) +
+  geom_point(alpha = 0.4, size = 1) +
+  geom_smooth(method = "lm", se = TRUE) +
+  scale_color_manual(values = sector_colors) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(title = "SAT average vs. completion rate, public vs. private nonprofit",
+       x = "Average SAT score of admitted students",
+       y = "Six-year completion rate",
+       color = "Sector")
+
+```
+
+Things to consider: SAT averages in the 2022-23 data come mostly from
+test-optional schools, where only students who chose to submit scores are
+counted, so the reported averages likely overstate the scores of the full
+admitted class. Also, certain groups of schools such as the UC's and CSU's
+were completely test blind during this stage, so a large amount of data from 
+California public schools is missing.
+
+Besides that, the correlation is clear: With an $R^2$ value of 0.59 for public
+schools and 0.68 for private schools, a higher average SAT score from
+admitted students in the school body correlates to a higher completion rate
+for the program within 6 years. Every additional 100 SAT points accounts for
+an extra 11.2 points to the completion percentage for publics, and 9.2 for
+nonprofits. The conclusion from this is that average SAT scores reflect how
+academically prepared and selective a school's students are. This is an
+association and not necessarily evidence that SAT causes completion.
