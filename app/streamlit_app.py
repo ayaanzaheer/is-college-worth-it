@@ -12,26 +12,15 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parents[1]
 SECTORS = ["Public", "Private nonprofit", "For-profit"]
 SECTOR_COLORS = ["#7A9CC6", "#7FB89A", "#C98B7A"]   # muted, used only inside charts
-ACCENT = "#5B8DEF"
-GRID = "#262B38"
-MUTED = "#9AA1B2"
+ACCENT = "#5C9DED"
+GRID = "#333333"
+MUTED = "#A3A29E"
 SOURCE = "Source: U.S. Department of Education, College Scorecard 2022-23. Earnings cover federal aid recipients."
 MODEL_R2 = 0.750   # 5 fold cross-validated R squared from notebooks/05_value_added_model.ipynb
 
 st.set_page_config(page_title="Is College Worth It?", layout="wide")
 
-# three font sizes on the page: title / section headers / body
-st.markdown(f"""
-<style>
-h1 {{ font-size: 2rem !important; font-weight: 700 !important; padding-bottom: 0 !important; }}
-h3 {{ font-size: 1.15rem !important; font-weight: 600 !important; }}
-.subtitle {{ color: {MUTED}; font-size: 1rem; margin: -0.4rem 0 1.2rem 0; }}
-.note {{ color: {MUTED}; font-size: 1rem; }}
-div[data-testid="stMetric"] {{ border: 1px solid {GRID}; border-radius: 6px; padding: 0.75rem 1rem; }}
-div[data-testid="stMetricValue"] {{ font-size: 2rem; }}
-div[data-testid="stMetricLabel"] p {{ font-size: 1rem; color: {MUTED}; }}
-</style>
-""", unsafe_allow_html=True)
+st.markdown(f"<style>{(ROOT / 'app/style.css').read_text()}</style>", unsafe_allow_html=True)
 
 
 @st.cache_data
@@ -61,11 +50,11 @@ def diverging(v):
     # green above zero, red below, for the value added column
     if pd.isna(v):
         return ""
-    return "color: #6FCF97" if v > 0 else "color: #EB7A7A" if v < 0 else ""
+    return "color: #6CBF8B" if v > 0 else "color: #E07F72" if v < 0 else ""
 
 
 def clean_chart(chart):
-    return (chart.configure_view(strokeWidth=0)
+    return (chart.configure(background="transparent").configure_view(strokeWidth=0)
             .configure_axis(gridColor=GRID, domainColor=GRID, tickColor=GRID,
                             labelColor=MUTED, titleColor=MUTED, labelFontSize=12, titleFontSize=12)
             .configure_legend(labelColor=MUTED, titleColor=MUTED, orient="bottom")
@@ -74,9 +63,17 @@ def clean_chart(chart):
 
 rk = load_rankings()
 
+st.markdown('<div class="page-icon"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M24 10L4 19l20 9 20-9L24 10Z"/><path d="M12 23v10c0 3 6 6 12 6s12-3 12-6V23M44 19v12"/></svg></div>', unsafe_allow_html=True)
 st.title("Is College Worth It?")
 st.markdown('<div class="subtitle">Graduate earnings at U.S. bachelor\'s colleges compared with what their '
-            'student intake predicts, plus earnings and debt by major.</div>', unsafe_allow_html=True)
+            'student intake predicts, plus earnings and debt by major.</div>'
+            '<div class="props">'
+            '<div class="row"><div class="k">Data</div><div class="v">U.S. Department of Education College Scorecard, 2022-23</div></div>'
+            '<div class="row"><div class="k">Model</div><div class="v">Gradient boosting, 5 fold cross validation</div></div>'
+            '<div class="row"><div class="k">Built by</div><div class="v">Ayaan Zaheer</div></div>'
+            '<div class="row"><div class="k">Code</div><div class="v">'
+            '<a href="https://github.com/ayaanzaheer/is-college-worth-it">GitHub repository</a></div></div>'
+            '</div>', unsafe_allow_html=True)
 
 k1, k2, k3, k4 = st.columns(4)
 k1.metric("Colleges scored", f"{len(rk):,}")
