@@ -11,10 +11,10 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
 SECTORS = ["Public", "Private nonprofit", "For-profit"]
-SECTOR_COLORS = ["#7A9CC6", "#7FB89A", "#C98B7A"]   # muted, used only inside charts
-ACCENT = "#5C9DED"
-GRID = "#333333"
-MUTED = "#A3A29E"
+SECTOR_COLORS = ["#8CB8EA", "#C9B783", "#A9ADB8"]   # muted, used only inside charts
+ACCENT = "#8CB8EA"   # exam blue book
+GRID = "#333844"
+MUTED = "#A9ADB8"
 SOURCE = "Source: U.S. Department of Education, College Scorecard 2022-23. Earnings cover federal aid recipients."
 MODEL_R2 = 0.750   # 5 fold cross-validated R squared from notebooks/05_value_added_model.ipynb
 
@@ -53,8 +53,40 @@ def diverging(v):
     return "color: #6CBF8B" if v > 0 else "color: #E07F72" if v < 0 else ""
 
 
+def stats_row(*cells, tight=False):
+    # several stats in one panel, split by thin lines. each cell: (label, value, note, tone)
+    html = "".join(f'<div class="card"><div class="label">{label}</div><div class="value {tone}">{value}</div>'
+                   f'<div class="sub">{note}</div></div>' for label, value, note, tone in cells)
+    st.markdown(f'<div class="stats{" tight" if tight else ""}" style="--n:{len(cells)}">{html}</div>', unsafe_allow_html=True)
+
+
+def college_map(data, pick=None):
+    # every college as a dot: predicted earnings across, actual earnings up, diagonal = exactly as predicted
+    lo, hi = 20000, 170000
+    axis = alt.Axis(format="$~s", tickCount=6)
+    x = alt.X("predicted:Q", title="Predicted earnings", axis=axis, scale=alt.Scale(domain=[lo, 140000]))
+    y = alt.Y("MD_EARN_WNE_P10:Q", title="Actual earnings", axis=axis, scale=alt.Scale(domain=[lo, hi]))
+    tips = [alt.Tooltip("INSTNM:N", title="College"),
+            alt.Tooltip("MD_EARN_WNE_P10:Q", format="$,.0f", title="Actual"),
+            alt.Tooltip("predicted:Q", format="$,.0f", title="Predicted"),
+            alt.Tooltip("value_added:Q", format="+$,.0f", title="Value added")]
+    dots = alt.Chart(data).mark_circle(size=22, color="#D5DAE4", opacity=0.30).encode(x=x, y=y, tooltip=tips)
+    line = alt.Chart(pd.DataFrame({"a": [lo, 140000]})).mark_line(color="#D5DAE4", strokeWidth=1.2).encode(
+        x="a:Q", y="a:Q")
+    note = alt.Chart(pd.DataFrame({"x": [139000], "y": [98000], "t": ["Earns as predicted"]})).mark_text(
+        align="right", baseline="top", dy=6, color=MUTED, fontSize=12, font="Public Sans").encode(x="x:Q", y="y:Q", text="t:N")
+    layers = dots + line + note
+    if pick is not None:
+        one = data[data["UNITID"] == pick]
+        # the vertical gap between the dot and the diagonal is the value added
+        gap = alt.Chart(one).mark_rule(color=ACCENT, strokeWidth=3).encode(x="predicted:Q", y="predicted:Q", y2="MD_EARN_WNE_P10:Q")
+        dot = alt.Chart(one).mark_circle(size=170, color=ACCENT, opacity=1).encode(x="predicted:Q", y="MD_EARN_WNE_P10:Q", tooltip=tips)
+        layers = layers + gap + dot
+    return layers.properties(height=430)
+
+
 def clean_chart(chart):
-    return (chart.configure(background="transparent").configure_view(strokeWidth=0)
+    return (chart.configure(background="transparent", font="Public Sans").configure_view(strokeWidth=0)
             .configure_axis(gridColor=GRID, domainColor=GRID, tickColor=GRID,
                             labelColor=MUTED, titleColor=MUTED, labelFontSize=12, titleFontSize=12)
             .configure_legend(labelColor=MUTED, titleColor=MUTED, orient="bottom")
@@ -63,25 +95,55 @@ def clean_chart(chart):
 
 rk = load_rankings()
 
-st.markdown('<div class="page-icon"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M24 10L4 19l20 9 20-9L24 10Z"/><path d="M12 23v10c0 3 6 6 12 6s12-3 12-6V23M44 19v12"/></svg></div>', unsafe_allow_html=True)
-st.title("Is College Worth It?")
-st.markdown('<div class="subtitle">Graduate earnings at U.S. bachelor\'s colleges compared with what their '
-            'student intake predicts, plus earnings and debt by major.</div>'
+# ---------------- header: title, page properties, then look up a college ----------------
+st.markdown('<div class="head"><div><h1>Is College Worth It?</h1>'
+            '<p class="subtitle">Graduate earnings at U.S. bachelor\'s colleges compared with what their '
+            'student intake predicts, plus earnings and debt by major.</p></div>'
             '<div class="props">'
-            '<div class="row"><div class="k">Data</div><div class="v">U.S. Department of Education College Scorecard, 2022-23</div></div>'
+            '<div class="row"><div class="k">Data</div><div class="v">College Scorecard, 2022-23</div></div>'
             '<div class="row"><div class="k">Model</div><div class="v">Gradient boosting, 5 fold cross validation</div></div>'
             '<div class="row"><div class="k">Built by</div><div class="v">Ayaan Zaheer</div></div>'
             '<div class="row"><div class="k">Code</div><div class="v">'
             '<a href="https://github.com/ayaanzaheer/is-college-worth-it">GitHub repository</a></div></div>'
-            '</div>', unsafe_allow_html=True)
+            '</div></div>', unsafe_allow_html=True)
 
-k1, k2, k3, k4 = st.columns(4)
-k1.metric("Colleges scored", f"{len(rk):,}")
-k2.metric("Model R² (5 fold CV)", f"{MODEL_R2:.3f}")
-k3.metric("Median value added", signed_money(rk["value_added"].median()))
-k4.metric("Share beating prediction", f"{(rk['value_added'] > 0).mean() * 100:.1f}%")
+left, right = st.columns([1, 1.45], gap="large")
+with left:
+    # some colleges share a name, so those get their state added
+    shared = rk["INSTNM"].duplicated(keep=False)
+    labels = rk["INSTNM"].where(~shared, rk["INSTNM"] + " (" + rk["STABBR"] + ")")
+    labels = dict(sorted(zip(rk["UNITID"], labels), key=lambda x: x[1]))
+    start = rk.loc[rk["INSTNM"] == "Babson College", "UNITID"].iloc[0]
+    pick = st.selectbox("Find a college", list(labels), index=list(labels).index(start),
+                        format_func=labels.get, placeholder="Search for a college")
+    if pick:
+        row = rk[rk["UNITID"] == pick].iloc[0]
+        rank = (rk["value_added"] > row["value_added"]).sum() + 1   # 1 = most value added
+        va = row["value_added_pct"]
+        direction = "more" if va >= 0 else "less"
+        tone = "good" if va >= 0 else "bad"
+        st.markdown(f'<p class="finding">{labels[pick]} graduates earn {abs(va):.1f}% {direction} than predicted</p>'
+                    f'<p class="note">Ranks {rank:,} of {len(rk):,} colleges by value added.</p>',
+                    unsafe_allow_html=True)
+        stats_row(("Actual", money(row["MD_EARN_WNE_P10"]), "10 years after entry", ""),
+                  ("Predicted", money(row["predicted"]), "from its student intake", ""),
+                  ("Value added", signed_money(row["value_added"]), f"{va:+.1f}%", tone), tight=True)
+        pell = "n/a" if pd.isna(row["PCTPELL"]) else f"{row['PCTPELL'] * 100:.1f}%"
+        st.caption(f"{row['CONTROL']} college in {row['STABBR']} with {row['UGDS']:,.0f} undergraduates. "
+                   f"Pell share {pell}, cost of attendance {money(row['COSTT4_A'])} per year.")
+    else:
+        st.markdown('<p class="note">Search for a college to see how its graduates earn against the prediction.</p>',
+                    unsafe_allow_html=True)
+with right:
+    st.altair_chart(clean_chart(college_map(rk, pick)), width="stretch")
+    st.caption("Each dot is one college. Dots above the line earn more than predicted, dots below earn less. " + SOURCE)
 
-tab1, tab2 = st.tabs(["College value added", "Earnings and debt by major"])
+stats_row(("Colleges scored", f"{len(rk):,}", "bachelor's colleges", ""),
+          ("Model R²", f"{MODEL_R2:.3f}", "5 fold cross validation", ""),
+          ("Median value added", signed_money(rk["value_added"].median()), "actual minus predicted", ""),
+          ("Share beating prediction", f"{(rk['value_added'] > 0).mean() * 100:.1f}%", "of all colleges", ""))
+
+tab1, tab2, tab3 = st.tabs(["College rankings", "Earnings and debt by major", "Methodology"])
 
 # ---------------- Tab 1: value added ----------------
 with tab1:
@@ -103,65 +165,15 @@ with tab1:
     table = view[["INSTNM", "STABBR", "CONTROL", "UGDS", "MD_EARN_WNE_P10", "predicted",
                   "value_added", "value_added_pct"]].rename(columns={
         "INSTNM": "College", "STABBR": "State", "CONTROL": "Type", "UGDS": "Undergraduates",
-        "MD_EARN_WNE_P10": "Actual earnings ($)", "predicted": "Predicted earnings ($)",
+        "MD_EARN_WNE_P10": "Actual ($)", "predicted": "Predicted ($)",
         "value_added": "Value added ($)", "value_added_pct": "Value added (%)"})
     styled = (table.style
-              .format({"Undergraduates": "{:,.0f}", "Actual earnings ($)": "{:,.0f}",
-                       "Predicted earnings ($)": "{:,.0f}", "Value added ($)": "{:+,.0f}",
+              .format({"Undergraduates": "{:,.0f}", "Actual ($)": "{:,.0f}",
+                       "Predicted ($)": "{:,.0f}", "Value added ($)": "{:+,.0f}",
                        "Value added (%)": "{:+.1f}%"})
               .map(diverging, subset=["Value added ($)", "Value added (%)"]))
-    st.dataframe(styled, hide_index=True, use_container_width=True, height=380)
+    st.dataframe(styled, hide_index=True, width="stretch", height=380)
     st.caption(SOURCE + " Click a column header to sort.")
-
-    st.markdown("### College lookup")
-    pick = st.selectbox("College", sorted(rk["INSTNM"].unique()), index=None,
-                        placeholder="Search for a college")
-    if pick:
-        row = rk[rk["INSTNM"] == pick].iloc[0]
-        pct = (rk["value_added"] < row["value_added"]).mean() * 100   # percentile among all scored colleges
-        va = row["value_added_pct"]
-        direction = "more" if va >= 0 else "less"
-        st.markdown(f"**{pick}** earns {abs(va):.1f}% {direction} than predicted "
-                    f"({pct:.0f}th percentile of {len(rk):,} colleges).")
-
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Actual earnings, 10 years after entry", money(row["MD_EARN_WNE_P10"]))
-        m2.metric("Predicted from intake", money(row["predicted"]))
-        m3.metric("Value added", signed_money(row["value_added"]), f"{va:+.1f}%")
-
-        # bullet chart: bar = actual, tick = prediction
-        bullet = pd.DataFrame({"label": ["Median earnings"], "actual": [row["MD_EARN_WNE_P10"]],
-                               "predicted": [row["predicted"]]})
-        x = alt.X("actual:Q", title="Median earnings 10 years after entry ($)",
-                  axis=alt.Axis(format="$,.0f"),
-                  scale=alt.Scale(domain=[0, max(row["MD_EARN_WNE_P10"], row["predicted"]) * 1.15]))
-        bar = alt.Chart(bullet).mark_bar(color=ACCENT, height=22).encode(
-            x=x, y=alt.Y("label:N", title=None, axis=None),
-            tooltip=[alt.Tooltip("actual:Q", format="$,.0f", title="Actual")])
-        tick = alt.Chart(bullet).mark_tick(color="#E6E8EE", thickness=3, size=40).encode(
-            x="predicted:Q", y=alt.Y("label:N", axis=None),
-            tooltip=[alt.Tooltip("predicted:Q", format="$,.0f", title="Predicted")])
-        st.altair_chart(clean_chart((bar + tick).properties(
-            height=90, title="Actual earnings (bar) vs predicted (white line)")), use_container_width=True)
-        st.caption(f"{row['CONTROL']} · {row['STABBR']} · {row['UGDS']:,.0f} undergraduates · "
-                   f"Pell share {row['PCTPELL'] * 100:.1f}% · cost of attendance {money(row['COSTT4_A'])} per year. "
-                   + SOURCE)
-
-    with st.expander("Methodology"):
-        st.markdown(
-            f"* **Sample:** {len(rk):,} colleges whose main degree is a bachelor's and that report median earnings "
-            "10 years after entry.\n"
-            "* **Model:** gradient boosting regression on intake and context only: Pell share, women share, "
-            "part-time share, federal loan share, admission rate, average SAT, share of degrees in five major "
-            "groups, log enrollment, sector, region and locale. Missing SAT and admission rates are flagged.\n"
-            f"* **Validation:** 5 fold cross-validation, R² {MODEL_R2:.3f} and mean absolute error of $6,250, "
-            "compared with R² 0.661 for ridge regression. Value added uses out of fold predictions, so no college "
-            "is scored by a model trained on it.\n"
-            "* **Limitations:** value added is a residual, not a causal effect. It also reflects local labor "
-            "markets, student age (online and adult programs rank high) and graduate school enrollment "
-            "(research universities rank low). Earnings cover federal aid recipients only and include students "
-            "who did not graduate."
-        )
 
 # ---------------- Tab 2: major ROI ----------------
 with tab2:
@@ -202,7 +214,7 @@ with tab2:
                      xOffset="CONTROL:N",
                      tooltip=["CONTROL", "when", alt.Tooltip("earnings:Q", format="$,.0f")])
              .properties(height=320))
-    st.altair_chart(clean_chart(chart), use_container_width=True)
+    st.altair_chart(clean_chart(chart), width="stretch")
     st.caption(f"Medians across bachelor's programs in {major}. " + SOURCE)
 
     st.markdown("### Typical program by school type")
@@ -212,7 +224,7 @@ with tab2:
     st.dataframe(show.style.format({"Programs": "{:,.0f}", "Earnings, 1 year ($)": "{:,.0f}",
                                     "Earnings, 4 years ($)": "{:,.0f}", "Median debt ($)": "{:,.0f}",
                                     "Debt to first year salary (%)": "{:.1f}%"}, na_rep="n/a"),
-                 hide_index=True, use_container_width=True)
+                 hide_index=True, width="stretch")
     st.caption("Debt to first year salary is median student loan debt divided by median earnings 1 year after "
                "graduating. " + SOURCE)
 
@@ -228,10 +240,27 @@ with tab2:
         top.insert(0, "Rank", range(1, len(top) + 1))
         st.dataframe(top.style.format({"Earnings, 1 year ($)": "{:,.0f}", "Earnings, 4 years ($)": "{:,.0f}",
                                        "Median debt ($)": "{:,.0f}"}, na_rep="n/a"),
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
         st.caption("Programs with at least 30 working graduates. " + SOURCE)
+
+# ---------------- Tab 3: methodology ----------------
+with tab3:
+    st.markdown(
+        f"* **Sample:** {len(rk):,} colleges whose main degree is a bachelor's and that report median earnings "
+        "10 years after entry.\n"
+        "* **Model:** gradient boosting regression on intake and context only: Pell share, women share, "
+        "part-time share, federal loan share, admission rate, average SAT, share of degrees in five major "
+        "groups, log enrollment, sector, region and locale. Missing SAT and admission rates are flagged.\n"
+        f"* **Validation:** 5 fold cross-validation, R² {MODEL_R2:.3f} and mean absolute error of $6,250, "
+        "compared with R² 0.661 for ridge regression. Value added uses out of fold predictions, so no college "
+        "is scored by a model trained on it.\n"
+        "* **Limitations:** value added is a residual, not a causal effect. It also reflects local labor "
+        "markets, student age (online and adult programs rank high) and graduate school enrollment "
+        "(research universities rank low). Earnings cover federal aid recipients only and include students "
+        "who did not graduate."
+    )
 
 st.divider()
 st.caption("Data: U.S. Department of Education College Scorecard, 2022-23. "
            "Model: gradient boosting on student intake, 5 fold cross-validated. "
-           "Built by Ayaan Zaheer · [Source code on GitHub](https://github.com/ayaanzaheer/is-college-worth-it)")
+           "Built by Ayaan Zaheer. [Source code on GitHub](https://github.com/ayaanzaheer/is-college-worth-it)")
